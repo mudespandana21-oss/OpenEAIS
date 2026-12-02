@@ -900,7 +900,6 @@ function setSerialBtn(on) {
   b.textContent = on ? 'HARDWARE: LIVE' : 'CONNECT HARDWARE';
   b.classList.toggle('on', on);
 }
-
 async function connectLiveHardware() {
   if (!('serial' in navigator)) {
     logSys('Web Serial unsupported: use Chrome/Edge on https:// or localhost');
@@ -916,10 +915,9 @@ async function connectLiveHardware() {
   }
 
   stopDemo();
-
-clearTimeout(reconnectTimer);
-if (ws) { ws.onclose = null; ws.close(); }
-setWs('live', 'USB LIVE');
+  clearTimeout(reconnectTimer);
+  if (ws) { ws.onclose = null; ws.close(); }
+  setWs('live', 'USB LIVE');
 
   hw.stopping = false;
   setSerialBtn(true);
