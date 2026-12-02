@@ -916,6 +916,11 @@ async function connectLiveHardware() {
   }
 
   stopDemo();
+
+clearTimeout(reconnectTimer);
+if (ws) { ws.onclose = null; ws.close(); }
+setWs('live', 'USB LIVE');
+
   hw.stopping = false;
   setSerialBtn(true);
   logSys('ESP32 serial opened @ 115200 baud, waiting for STM32 frames');
