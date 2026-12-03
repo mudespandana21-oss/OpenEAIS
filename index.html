@@ -1,139 +1,305 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>OpenEAIS Live Cell Health Monitor</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
 <style>
-:root{--bg:#eceFea;--p:#f8faf7;--ln:#cdd6cf;--ink:#14201c;--mu:#5d6b64;--ok:#0f766e;--wn:#b45309;--bd:#b91c1c;--tr:#1d4ed8}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 22px;background:var(--ink);color:#eef3ee}
-header h1{margin:0;font-size:19px;font-weight:600}header h1 span{font-weight:400;opacity:.7}
-.hr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.pill{padding:5px 12px;border-radius:99px;font-size:13px;border:1px solid #ffffff55}
-.pill.live{background:#0f766e;border-color:#0f766e}.pill.sim{background:#b45309;border-color:#b45309}.pill.bad{background:#b91c1c;border-color:#b91c1c}
-button{font:inherit;font-size:13px;padding:7px 14px;border-radius:6px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
-header button{border-color:#fff;background:#fff;color:var(--ink)}button.g{background:transparent;color:inherit}
-button:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}
-#ban{background:var(--wn);color:#fff;text-align:center;padding:6px;font-weight:600}
-main{max-width:1500px;margin:auto;padding:18px 22px 40px;display:grid;gap:16px}
-.card{background:var(--p);border:1px solid var(--ln);border-radius:10px;padding:16px}
-.card h2{margin:0 0 2px;font-size:15px}.card .d{color:var(--mu);font-size:12.5px;margin-bottom:8px}
-.hero{display:grid;grid-template-columns:1.3fr 1fr;gap:22px}
-.verd{font-size:34px;font-weight:700;line-height:1.1;margin:4px 0 6px}
-.ok{color:var(--ok)}.wn{color:var(--wn)}.bd{color:var(--bd)}.na{color:var(--mu)}
-.bar{position:relative;height:16px;border-radius:8px;overflow:hidden;display:flex;margin:16px 0 4px}
-.bar i{display:block;height:100%}.z1{width:45%;background:#99d4c8}.z2{width:23%;background:#f3c987}.z3{width:32%;background:#eb9a9a}
-.mk{position:absolute;top:-3px;width:4px;height:22px;background:var(--ink);left:0;transition:left .25s}
-.sc{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mu)}
-.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.kp div{border:1px solid var(--ln);border-radius:8px;padding:8px 10px;background:#fff}
-.kp small{display:block;color:var(--mu);font-size:11.5px}.kp b{font:600 20px ui-monospace,Consolas,monospace}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}.g3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:16px}
-canvas{width:100%;height:210px;display:block}
-table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:5px 6px;border-bottom:1px solid var(--ln);text-align:right}td:first-child,th:first-child{text-align:left}
-.ev{height:210px;overflow:auto;font:12.5px ui-monospace,Consolas,monospace}.ev div{padding:3px 0;border-bottom:1px dashed var(--ln)}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;z-index:9;max-width:90%;box-shadow:0 4px 18px #0005}#toast[hidden]{display:none}
-button:disabled{opacity:.4;cursor:not-allowed}
-@media(max-width:900px){.hero,.grid,.g3{grid-template-columns:1fr}}
-</style></head><body>
-<header><h1>OpenEAIS <span>Live cell health monitor</span></h1>
-<div class="hr"><span id="src" class="pill">No source</span><span id="lnk" class="pill">Link idle</span>
-<button id="bC">Connect hardware</button><button id="bD" class="g">Simulate</button></div></header>
-<div id="toast" hidden></div>
-<div id="ban" hidden>Simulated data: not from the hardware</div>
+  :root{--bg:#f6f4ef;--card:#fff;--ink:#1c1b19;--mute:#7a766d;--line:#e6e2d9;--green:#4f9d73;--amber:#e3a43c;--red:#d9604a;--blue:#2f6fa8;--hdr:#232220}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+  .mono{font-family:'JetBrains Mono',monospace}
+  header{background:var(--hdr);color:#fff;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 28px}
+  header h1{font-size:17px;margin:0;font-weight:600} header h1 span{color:#a9a59b;font-weight:500}
+  .hr{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .tag{font-size:12px;font-weight:600;padding:6px 14px;border-radius:99px;background:#6b6860;color:#fff}
+  .tag.sim{background:#d9604a}.tag.live{background:#3f8f66}
+  .linkt{font-size:13px;color:#d6d2c8}
+  .hb{font:600 13px Inter;border-radius:8px;padding:8px 16px;cursor:pointer;border:1px solid #fff;background:#fff;color:#232220}
+  .hb.ghost{background:transparent;color:#fff;border-color:#6b6860}
+  .hb:hover{opacity:.85}
+  #banner{display:none;background:#d9604a;color:#fff;text-align:center;font-weight:600;font-size:13px;padding:9px}
+  main{max-width:1400px;margin:0 auto;padding:22px 28px 40px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .hero{display:grid;grid-template-columns:1.1fr 1.4fr;gap:20px;align-items:center}
+  .eyebrow{font-size:11px;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+  #headline{font-size:34px;font-weight:700;margin:6px 0 4px;letter-spacing:-.02em}
+  #sub{font-size:13px;color:var(--mute)}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .tile{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fcfbf8}
+  .tile .k{font-size:10.5px;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
+  .tile .v{font:500 18px 'JetBrains Mono',monospace;margin-top:4px}
+  .bar{position:relative;height:12px;border-radius:99px;margin-top:20px;background:linear-gradient(90deg,var(--green) 0 45%,var(--amber) 45% 68%,var(--red) 68% 100%)}
+  .bar i{position:absolute;top:-5px;width:4px;height:22px;background:#1c1b19;border-radius:2px;transform:translateX(-2px);transition:left .3s}
+  .barl{display:flex;position:relative;height:16px;font-size:10px;color:var(--mute);margin-top:6px}
+  .barl span{position:absolute;transform:translateX(-50%)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+  .ct{font-weight:600;font-size:14px}.cs{font-size:12px;color:var(--mute);margin-bottom:4px}
+  .btn{font:500 12px 'JetBrains Mono',monospace;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;color:var(--ink)}
+  .btn:hover{border-color:var(--blue);color:var(--blue)}
+  .pill{font:500 12px 'JetBrains Mono',monospace;padding:6px 12px;border-radius:99px;background:#eee;color:#555}
+  table{border-collapse:collapse;width:100%;font:13px 'JetBrains Mono',monospace}
+  th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500;font-size:11px}
+  #log,#raw{height:150px;overflow-y:auto;background:#1c1b19;color:#b9e3c9;border-radius:8px;padding:10px;font:11.5px 'JetBrains Mono',monospace;white-space:pre-wrap;word-break:break-all}
+  #raw{color:#a9a59b}
+  details summary{cursor:pointer;font-weight:600;font-size:14px}
+  .note{font-size:12px;color:var(--mute);line-height:1.6}
+  @media(max-width:900px){.hero,.grid2{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>OpenEAIS <span>Live cell health monitor</span></h1>
+  <div class="hr">
+    <span id="modeTag" class="tag">Idle</span>
+    <span id="linkTxt" class="linkt">Link idle</span>
+    <button id="btnConnect" class="hb">Connect hardware</button>
+    <button id="btnSim" class="hb ghost">Start simulation</button>
+    <button id="btnCsv" class="hb ghost">Export CSV</button>
+  </div>
+</header>
+<div id="banner">Simulated data: not from the hardware</div>
+
 <main>
-<section class="card hero"><div>
-<small class="na">Cell condition (STM32 TinyML)</small>
-<div id="verd" class="verd na">No signal</div>
-<div id="sub" class="d">Plug in the ESP32, click Connect hardware, and choose its COM port.</div>
-<div id="raw" class="d" style="font:12px ui-monospace,Consolas,monospace;word-break:break-all"></div>
-<div class="bar"><i class="z1"></i><i class="z2"></i><i class="z3"></i><span id="mk" class="mk"></span></div>
-<div class="sc"><span>0 baseline</span><span>0.45 recover</span><span>0.68 throttle</span><span>1.0</span></div></div>
-<div class="kp">
-<div><small>Anomaly score</small><b id="kS">-</b></div><div><small>Time-of-flight shift</small><b id="kD">-</b></div><div><small>Acoustic RMS</small><b id="kR">-</b></div>
-<div><small>Charge limit</small><b id="kL">-</b></div><div><small>Controller state</small><b id="kT">-</b></div><div><small>Frames / rate</small><b id="kF">0</b></div></div></section>
+  <section class="card hero">
+    <div>
+      <div class="eyebrow">Cell condition (STM32 TinyML)</div>
+      <div id="headline">Waiting for data</div>
+      <div id="sub">Connect the ESP32 bridge to begin</div>
+      <div class="bar"><i id="mark" style="left:0%"></i></div>
+      <div class="barl"><span style="left:0%;transform:none">0 healthy</span><span style="left:45%">0.45 recover</span><span style="left:68%">0.68 throttle</span><span style="left:100%;transform:translateX(-100%)">1.0</span></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="k">Anomaly score</div><div class="v" id="tScore">—</div></div>
+      <div class="tile"><div class="k">Time-of-flight shift</div><div class="v" id="tDt">—</div></div>
+      <div class="tile"><div class="k">Acoustic RMS</div><div class="v" id="tRms">—</div></div>
+      <div class="tile"><div class="k">Charge limit</div><div class="v" id="tLim">—</div></div>
+      <div class="tile"><div class="k">Controller state</div><div class="v" id="tState">—</div></div>
+      <div class="tile"><div class="k">Frames / rate</div><div class="v" id="tRate">0 / 0.0/s</div></div>
+    </div>
+  </section>
 
-<section class="grid">
-<div class="card"><h2>Time-of-flight shift (µs)</h2><div class="d">Ultrasonic echo minus calibrated baseline. Red bands = throttled.</div><canvas id="cD"></canvas></div>
-<div class="card"><h2>Bandpass acoustic energy (RMS)</h2><div class="d">Piezo signal after the 2.5 kHz biquad filter on the STM32.</div><canvas id="cR"></canvas></div>
-<div class="card"><h2>TinyML anomaly score</h2><div class="d">Trips at 0.68, recovers below 0.45 (hysteresis).</div><canvas id="cS"></canvas></div>
-<div class="card"><h2>Charge current limit (A)</h2><div class="d">80 A nominal, 24 A when degradation is detected.</div><canvas id="cL"></canvas></div></section>
+  <section class="grid2">
+    <div class="card"><div class="ct">Time-of-flight shift (µs)</div><div class="cs">Ultrasonic echo vs calibrated baseline. Red bands = throttled.</div><div id="pTof" style="height:300px"></div></div>
+    <div class="card"><div class="ct">Bandpass acoustic energy (RMS)</div><div class="cs">Piezo signal after the 2.5 kHz biquad filter on the STM32.</div><div id="pRms" style="height:300px"></div></div>
+    <div class="card"><div class="ct">TinyML anomaly score</div><div class="cs">Throttles at 0.68, recovers below 0.45 (hysteresis).</div><div id="pScore" style="height:300px"></div></div>
+    <div class="card"><div class="ct">Charge current limit (A)</div><div class="cs">80 A nominal, 24 A when degradation is detected.</div><div id="pLim" style="height:300px"></div></div>
+  </section>
 
-<section class="g3">
-<div class="card"><h2>Healthy vs test cell</h2><div class="d">Capture 10 s of live data on each cell, then compare.</div>
-<div class="row"><button id="bA">Capture healthy</button><button id="bB">Capture test cell</button></div>
-<table><thead><tr><th></th><th>Healthy</th><th>Test</th><th>Change</th></tr></thead><tbody id="cmp"></tbody></table>
-<p id="cv" class="d"></p></div>
-<div class="card"><h2>Event log</h2><div class="d">Recorded from real frames.</div><div id="ev" class="ev"></div></div>
-<div class="card"><h2>Session</h2><div class="d">Evidence for the write-up.</div>
-<table><tbody id="ss"></tbody></table>
-<div class="row"><button id="bX">Download CSV</button><button id="bZ" class="g" style="color:var(--ink)">Reset</button></div></div></section>
+  <section class="card" style="margin-top:18px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:12px">
+      <div>
+        <div class="ct">Dead-cell vs reference-cell comparison</div>
+        <div class="cs">Record a healthy reference as Cell A, swap in the dead battery, record Cell B. Values come from your real sensor frames.</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <select id="recDur" class="btn"><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
+        <button id="btnA" class="btn">● Record Cell A (reference)</button>
+        <button id="btnB" class="btn">● Record Cell B (under test)</button>
+        <button id="btnClr" class="btn">Reset</button>
+        <span id="recStat" class="pill">Idle</span>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:0">
+      <div>
+        <table><thead><tr><th>Metric</th><th>Cell A</th><th>Cell B</th><th>Δ B vs A</th></tr></thead>
+        <tbody id="cmpBody"><tr><td colspan="4" style="color:#999;text-align:left">No recordings yet</td></tr></tbody></table>
+        <div id="verdict" class="mono" style="margin-top:12px;font-size:13px"></div>
+      </div>
+      <div id="pCmp" style="height:250px"></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:18px">
+    <details>
+      <summary>Event log &amp; raw serial stream</summary>
+      <div class="grid2" style="margin-top:12px">
+        <div><div class="cs">Events</div><div id="log"></div></div>
+        <div><div class="cs">Raw lines from ESP32 (expected: {"state":"NOMINAL","dT_us":0.4,"rms":0.03,"anomaly":0.12,"limit_A":80,"view":1})</div><div id="raw"></div></div>
+      </div>
+    </details>
+  </section>
+
+  <p class="note" style="margin-top:16px">
+    Δt, RMS, anomaly score, state and charge limit are read directly from the STM32 over UART via the ESP32. The Δ and σ-shift figures in the comparison are computed in the browser from your recordings (shift = |mean B − mean A| in units of Cell A's standard deviation, with small floors); they are a comparison heuristic, not a calibrated state-of-health or capacity measurement. Impedance (Nyquist) spectroscopy is not measured by this rig and is not shown.
+  </p>
 </main>
+
 <script>
-(()=>{'use strict';
-const $=i=>document.getElementById(i),f=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'-';
-let S;const R=()=>S={hist:[],frames:0,bad:0,last:0,stamps:[],thr:false,thrT:0,thrAt:0,pk:0,pkD:0,t0:Date.now(),ev:[],A:null,B:null};R();
-let hw={port:null,reader:null,closed:null,stop:false},sim=null,src='none';
-const hh=()=>new Date().toLocaleTimeString('en-GB');
-function evt(t,c){{const g=$('toast');g.textContent=t;g.hidden=false;clearTimeout(evt.m);evt.m=setTimeout(()=>{g.hidden=true},4500)}S.ev.unshift([hh(),t,c]);S.ev.length=Math.min(S.ev.length,80);const e=$('ev');e.innerHTML=S.ev.map(x=>`<div class="${x[2]||''}">${x[0]}  ${x[1]}</div>`).join('')}
-function setSrc(s){src=s;const e=$('src');e.className='pill '+(s==='hw'?'live':s==='sim'?'sim':'');e.textContent=s==='hw'?'Live hardware':s==='sim'?'Simulated':'No source';$('ban').hidden=s!=='sim';$('bC').textContent=hw.port?'Disconnect':'Connect hardware';$('bD').textContent=sim?'Stop simulation':'Simulate'}
-function ingest(o){if(!o||typeof o!=='object')return;const dT=+o.dT_us,rms=+o.rms,sc=+o.anomaly,lim=+o.limit_A;
-if(![dT,rms,sc,lim].every(Number.isFinite)){S.bad++;return}
-const now=Date.now(),thr=String(o.state).toUpperCase()==='THROTTLED';S.frames++;S.last=now;S.stamps.push(now);if(S.stamps.length>25)S.stamps.shift();
-S.hist.push({t:now,dT,rms,sc,lim,thr});if(S.hist.length>3000)S.hist.shift();
-S.pk=Math.max(S.pk,sc);S.pkD=Math.max(S.pkD,Math.abs(dT));
-if(thr&&!S.thr){S.thrAt=now;evt(`Degradation detected: score ${f(sc)}, shift ${f(dT,1)} µs, limit ${lim} A`,'bd')}
-if(!thr&&S.thr){S.thrT+=now-S.thrAt;evt(`Recovered: score ${f(sc)}, limit ${lim} A`,'ok')}
-S.thr=thr;draw()}
-function draw(){const h=S.hist[S.hist.length-1];if(!h)return;
-const v=$('verd'),sub=$('sub');
-if(h.thr||h.sc>=.68){v.className='verd bd';v.textContent='Degradation detected';sub.textContent=`Charge current limited to ${h.lim} A by the on-board controller.`}
-else if(h.sc>=.45){v.className='verd wn';v.textContent='Elevated, watching';sub.textContent='Anomaly score is between the recover and throttle thresholds.'}
-else{v.className='verd ok';v.textContent='Within baseline';sub.textContent=`Full charge current permitted (${h.lim} A).`}
-$('mk').style.left=`calc(${Math.min(1,h.sc)*100}% - 2px)`;
-$('kS').textContent=f(h.sc);$('kD').textContent=(h.dT>=0?'+':'')+f(h.dT,1)+' µs';$('kR').textContent=f(h.rms,3);$('kL').textContent=h.lim+' A';$('kT').textContent=h.thr?'THROTTLED':'NOMINAL';
-const n=S.stamps.length,r=n>1?(n-1)/((S.stamps[n-1]-S.stamps[0])/1000):0;$('kF').textContent=`${S.frames} / ${f(r,1)}/s`;
-ch('cD','dT',{lines:[[12,'+12'],[-12,'-12'],[0,'']],min:-14,max:14});ch('cR','rms',{min:0});ch('cS','sc',{lines:[[.68,'0.68'],[.45,'0.45']],min:0,max:1});ch('cL','lim',{min:0,max:90,lines:[[80,'80'],[24,'24']]});
-const up=(Date.now()-S.t0)/1000,tt=(S.thrT+(S.thr?Date.now()-S.thrAt:0))/1000,H=S.hist,m=k=>H.reduce((a,x)=>a+x[k],0)/H.length;
-$('ss').innerHTML=[['Frames received',S.frames],['Unreadable lines',S.bad],['Duration',f(up,0)+' s'],['Time throttled',f(tt,1)+' s'],['Peak score',f(S.pk)],['Peak |shift|',f(S.pkD,1)+' µs'],['Mean RMS',f(m('rms'),3)]].map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join('')}
-function ch(id,k,o){const c=$(id),x=c.getContext('2d'),d=devicePixelRatio||1,w=c.clientWidth,hgt=c.clientHeight;
-if(c.width!==Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(hgt*d)}
-x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,hgt);const D=S.hist.slice(-300),L=34,B=16,pw=w-L-6,ph=hgt-B-6;if(!D.length)return;
-let lo=o.min!==undefined?o.min:Math.min(...D.map(q=>q[k])),hi=o.max!==undefined?o.max:Math.max(...D.map(q=>q[k]),lo+.05);if(o.max===undefined)hi*=1.15;
-const X=i=>L+pw*i/Math.max(299,D.length-1),Y=v=>6+ph*(1-(v-lo)/(hi-lo));
-x.fillStyle='#b91c1c22';D.forEach((q,i)=>{if(q.thr)x.fillRect(X(i)-1,6,X(1)-X(0)+2,ph)});
-x.font='11px system-ui';x.textBaseline='middle';x.strokeStyle='#cdd6cf';x.fillStyle='#5d6b64';x.lineWidth=1;
-for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);x.beginPath();x.moveTo(L,y);x.lineTo(L+pw,y);x.stroke();x.fillText(f(v,Math.abs(hi-lo)<2?2:0),0,y)}
-(o.lines||[]).forEach(q=>{const y=Y(q[0]);x.strokeStyle='#b4530999';x.setLineDash([5,4]);x.beginPath();x.moveTo(L,y);x.lineTo(L+pw,y);x.stroke();x.setLineDash([]);x.fillStyle='#b45309';x.fillText(q[1],L+4,y-7)});
-x.strokeStyle='#1d4ed8';x.lineWidth=2;x.beginPath();D.forEach((q,i)=>{const px=X(i),py=Y(q[k]);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
-const q=D[D.length-1];x.fillStyle='#1d4ed8';x.beginPath();x.arc(X(D.length-1),Y(q[k]),4,0,7);x.fill();x.fillStyle='#5d6b64';x.fillText('older',L,hgt-6);x.fillText('now',L+pw-22,hgt-6)}
-function cap(k){const D=S.hist.slice(-50);if(D.length<10){evt('Need at least 2 s of live data to capture','wn');return}
-const m=z=>D.reduce((a,x)=>a+x[z],0)/D.length;S[k]={dT:m('dT'),rms:m('rms'),sc:m('sc'),pk:Math.max(...D.map(x=>x.sc))};evt(`Captured ${k==='A'?'healthy':'test'} cell (${D.length} frames)`,'ok');cmp()}
-function cmp(){const A=S.A,B=S.B,r=(n,k,d)=>`<tr><td>${n}</td><td>${A?f(A[k],d):'-'}</td><td>${B?f(B[k],d):'-'}</td><td>${A&&B?f(B[k]-A[k],d):'-'}</td></tr>`;
-$('cmp').innerHTML=r('Mean shift (µs)','dT',2)+r('Mean RMS','rms',3)+r('Mean score','sc',2)+r('Peak score','pk',2);
-const v=$('cv');if(A&&B){const bad=B.sc-A.sc>.15||Math.abs(B.dT-A.dT)>2||B.rms>A.rms*1.5;v.className='d '+(bad?'bd':'ok');v.textContent=bad?'Test cell deviates from the healthy reference: degradation indicators present.':'Test cell is close to the healthy reference.'}else v.textContent='Capture both cells to compare. Deviation rule: score +0.15, shift 2 µs, or RMS x1.5.'}
-async function conn(pt){if(!('serial' in navigator)){evt('Web Serial needs Chrome or Edge over https or localhost','bd');return}
-try{hw.port=pt||await navigator.serial.requestPort();hw.last=hw.port;await hw.port.open({baudRate:115200});try{await hw.port.setSignals({dataTerminalReady:false,requestToSend:false})}catch(_){}}catch(e){hw.port=null;evt('Port not opened: '+(e.message||e),'wn');if(pt&&!hw.user&&(hw.retry|0)<6){hw.retry=(hw.retry|0)+1;setTimeout(()=>conn(hw.last),1500)}return}
-stopSim();if(!pt){R();$('ev').innerHTML='';cmp()}hw.stop=false;hw.t=Date.now();hw.warned=0;hw.bytes=0;hw.tail='';setSrc('hw');$('lnk').className='pill live';$('lnk').textContent='USB link up';evt('Serial opened at 115200 baud','ok');
-const p=hw.port,dec=new TextDecoder();let b='';
-while(!hw.stop&&p.readable){hw.reader=p.readable.getReader();
-try{for(;;){const{value,done}=await hw.reader.read();if(done)break;const x=dec.decode(value,{stream:true});b+=x;hw.bytes+=value.length;hw.tail=(hw.tail+x).slice(-140);const ls=b.split('\n');b=ls.pop();
-for(const l of ls){const t=l.trim();if(t[0]!=='{')continue;try{ingest(JSON.parse(t));hw.retry=0}catch(_){S.bad++}}if(b.length>1e5)b=''}}
-catch(e){if(!hw.stop){evt('Serial glitch, recovering: '+(e.name||e.message),'wn');await new Promise(r=>setTimeout(r,150))}}
-finally{try{hw.reader&&hw.reader.releaseLock()}catch(_){}}}
-await disc(hw.stop?'':'the device closed the stream after '+hw.bytes+' bytes')}
-async function disc(reason){const p=hw.port;if(!p)return;const r=hw.reader,cl=hw.closed;hw.stop=true;hw.port=hw.reader=hw.closed=null;setSrc(sim?'sim':'none');$('lnk').className='pill';$('lnk').textContent='Link idle';
-try{await r.cancel()}catch(_){}try{r.releaseLock()}catch(_){}try{await cl}catch(_){}try{await p.close()}catch(_){}
-if(reason&&!hw.user&&!sim&&(hw.retry|0)<6){hw.retry=(hw.retry|0)+1;evt('Serial closed: '+reason+'. Reconnecting, try '+hw.retry+' of 6...','wn');setTimeout(()=>conn(hw.last),1500)}else evt('Serial closed'+(reason?': '+reason:''),reason?'bd':'')}
-let ph=0,sd=0;function startSim(){if(sim)return;if(hw.port){hw.user=1;disc('')}R();$('ev').innerHTML='';cmp();setSrc('sim');sim=setInterval(()=>{ph++;const c=ph%200,u=c<80?0:c<140?Math.min(1,(c-80)/30):Math.max(0,1-(c-140)/40);
-const dT=u*15+(Math.random()-.5)*.8,rms=.05+u*.2+Math.random()*.02,lg=1.85*Math.min(Math.abs(dT)/12,1.5)+1.4*Math.min(rms*4.5,1.5)-1.1,sc=1/(1+Math.exp(-lg));
-sd=sd?(sc<=.45?0:1):(sc>=.68?1:0);ingest({state:sd?'THROTTLED':'NOMINAL',dT_us:dT,rms,anomaly:sc,limit_A:sd?24:80})},200);setSrc('sim')}
-function stopSim(){if(sim){clearInterval(sim);sim=null}if(!hw.port)setSrc('none')}
-$('bC').onclick=()=>{if(hw.port){hw.user=1;disc('')}else{hw.user=0;hw.retry=0;conn()}};$('bD').onclick=()=>sim?stopSim():startSim();$('bA').onclick=()=>cap('A');$('bB').onclick=()=>cap('B');
-$('bZ').onclick=()=>{R();$('ev').innerHTML='';cmp();['kS','kD','kR','kL','kT'].forEach(i=>$(i).textContent='-');$('verd').className='verd na';$('verd').textContent='No signal';$('mk').style.left='0';draw()};
-$('bX').onclick=()=>{if(!S.hist.length){evt('No data to export yet. Connect hardware or press Simulate first.','wn');return}const t='iso_time,dT_us,rms,anomaly_score,limit_A,throttled\n'+S.hist.map(h=>[new Date(h.t).toISOString(),h.dT,h.rms,h.sc,h.lim,h.thr?1:0].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='openeais_session.csv';a.click()};
-setInterval(()=>{$('raw').textContent=src==='hw'?'Bytes received: '+hw.bytes+'   Last data: '+JSON.stringify(hw.tail||''):'';if(src==='hw'&&!S.last&&!hw.warned&&Date.now()-hw.t>5000){hw.warned=1;evt('Connected but no frames after 5 s. Check the port choice, STM32 power, the PC10 to GPIO16 wire and the common GND.','wn')}if(src==='none'||!S.last)return;const age=Date.now()-S.last,l=$('lnk');if(src==='hw'){if(age>2500){l.className='pill bad';l.textContent='Signal lost: no frames'}else{l.className='pill live';l.textContent='Receiving frames'}}},500);
-addEventListener('resize',draw);cmp();
-if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{disc('USB device unplugged or reset')});
-if(!('serial' in navigator))$('sub').textContent='This browser has no Web Serial, so Connect hardware cannot work. Open the page in Chrome or Edge (not Safari, Firefox or Brave).';
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+const MAXPTS=400, COLORS={green:'#4f9d73',amber:'#e3a43c',red:'#d9604a',blue:'#2f6fa8',grid:'#ece8de'};
+const S={t0:null,t:[],dt:[],rms:[],score:[],lim:[],thr:[],frames:0,errors:0,stamps:[],lastAt:0,lastState:null,lastLimit:null,rows:[],rec:null,A:null,B:null};
+let port=null,reader=null,keep=false,simTimer=null;
+
+const fmt=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'—';
+const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const std=a=>{const m=mean(a);return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/Math.max(1,a.length-1));};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const ts=()=>new Date().toLocaleTimeString('en-GB');
+function log(m,c){const d=document.createElement('div');d.textContent=`[${ts()}] ${m}`;if(c)d.style.color=c;$('log').appendChild(d);$('log').scrollTop=1e9;while($('log').children.length>300)$('log').firstChild.remove();}
+function setMode(kind){const t=$('modeTag');t.className='tag '+(kind==='sim'?'sim':kind==='live'?'live':'');t.textContent=kind==='sim'?'Simulated':kind==='live'?'Live hardware':'Idle';$('banner').style.display=kind==='sim'?'block':'none';}
+const num=(o,ks)=>{for(const k of ks){if(o[k]!==undefined&&o[k]!==null){const n=Number(o[k]);if(Number.isFinite(n))return n;}}return NaN;};
+
+// ---------- ingest ----------
+function ingest(f,src){
+  if(!f||typeof f!=='object'){return;}
+  const dT=num(f,['dT_us','delta_t_us','dt_us']), rms=num(f,['rms','rms_mv']);
+  if(!Number.isFinite(dT)&&!Number.isFinite(rms)){S.errors++;return;}
+  const now=performance.now(); if(S.t0===null)S.t0=now; const t=(now-S.t0)/1000;
+  S.frames++;S.lastAt=now;S.stamps.push(now);if(S.stamps.length>25)S.stamps.shift();
+  let score=num(f,['score','prob','anomaly_prob']);
+  if(!Number.isFinite(score)){const a=f.anomaly;score=typeof a==='number'?a:(a===true||a==='true'?1:0);}
+  const state=String(f.state||'—').toUpperCase(); let lim=num(f,['limit_A','limit']);
+  const thr=state==='THROTTLED'||state==='FAULT'||(Number.isFinite(lim)&&lim<80);
+  S.t.push(t);S.dt.push(dT);S.rms.push(rms);S.score.push(score);S.lim.push(lim);S.thr.push(thr);
+  if(S.t.length>MAXPTS)['t','dt','rms','score','lim','thr'].forEach(k=>S[k].shift());
+  S.rows.push({t_s:t.toFixed(2),iso:new Date().toISOString(),state,dT_us:dT,rms,score,limit_A:lim,source:src});
+
+  if(S.rec){if(Number.isFinite(dT))S.rec.dt.push(dT);if(Number.isFinite(rms))S.rec.rms.push(rms);if(Number.isFinite(score))S.rec.score.push(score);
+    const left=S.rec.end-now;$('recStat').textContent=`Recording ${S.rec.slot} · ${Math.max(0,left/1000).toFixed(0)}s`;if(left<=0)finishRec();}
+  if(state!==S.lastState){if(S.lastState!==null)log(`State ${S.lastState} → ${state}`,thr?'#ff9a86':'#8fe0b0');S.lastState=state;}
+  if(Number.isFinite(lim)&&lim!==S.lastLimit){if(S.lastLimit!==null)log(`Charge limit ${S.lastLimit} A → ${lim} A`,'#f1c36b');S.lastLimit=lim;}
+
+  // UI
+  const h=$('headline');
+  if(thr){h.textContent='Degradation detected';h.style.color=COLORS.red;$('sub').textContent=`Charging throttled to ${fmt(lim,0)} A`;}
+  else if(score>=0.45){h.textContent='Elevated, watching';h.style.color=COLORS.amber;$('sub').textContent=`Full charge current permitted (${fmt(lim,0)} A), score above recover line`;}
+  else{h.textContent='Within baseline';h.style.color=COLORS.green;$('sub').textContent=`Full charge current permitted (${fmt(lim,0)} A)`;}
+  $('mark').style.left=(clamp(score,0,1)*100)+'%';
+  $('tScore').textContent=fmt(score,2);$('tDt').textContent=fmt(dT,1)+' µs';$('tRms').textContent=fmt(rms,3);
+  $('tLim').textContent=Number.isFinite(lim)?lim+' A':'—';$('tState').textContent=state;
+  schedule();
+}
+
+// ---------- serial text parser ----------
+let buf='';
+function onText(c){
+  buf+=c;let i;
+  while((i=buf.indexOf('\n'))>=0){
+    const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+    const r=$('raw');r.textContent+=line+'\n';const L=r.textContent.split('\n');if(L.length>40)r.textContent=L.slice(-30).join('\n');r.scrollTop=1e9;
+    const a=line.indexOf('{'),b=line.lastIndexOf('}');if(a<0||b<a)continue;
+    try{ingest(JSON.parse(line.slice(a,b+1)),'hardware');}catch(e){S.errors++;}
+  }
+  if(buf.length>4000)buf='';
+}
+
+// ---------- Web Serial ----------
+async function connect(){
+  if(!('serial' in navigator)){alert('Web Serial needs Chrome or Edge on desktop, over HTTPS (GitHub Pages) or localhost.');return;}
+  try{
+    stopSim();port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+    keep=true;buf='';setMode('live');$('linkTxt').textContent='Link live · 115200 baud';$('btnConnect').textContent='Disconnect';
+    log('Serial port opened, waiting for STM32 frames via ESP32','#8fe0b0');readLoop();
+  }catch(e){log('Connect failed: '+e.message,'#ff9a86');$('linkTxt').textContent='Link error';}
+}
+async function readLoop(){
+  const dec=new TextDecoder();
+  while(port&&port.readable&&keep){
+    reader=port.readable.getReader();
+    try{while(true){const{value,done}=await reader.read();if(done)break;if(value)onText(dec.decode(value,{stream:true}));}}
+    catch(e){log('Read error: '+e.message,'#ff9a86');}
+    finally{reader.releaseLock();}
+  }
+}
+async function disconnect(){
+  keep=false;try{if(reader)await reader.cancel();}catch(_){}try{if(port)await port.close();}catch(_){}
+  port=null;setMode('idle');$('linkTxt').textContent='Link idle';$('btnConnect').textContent='Connect hardware';log('Serial port closed');
+}
+$('btnConnect').onclick=()=>port?disconnect():connect();
+
+// ---------- labelled simulation ----------
+let simN=0;
+function startSim(){
+  if(port)return;stopSim();simN=0;setMode('sim');$('linkTxt').textContent='Link idle';$('btnSim').textContent='Stop simulation';
+  log('Simulation started (synthetic frames, not hardware)','#f1c36b');
+  simTimer=setInterval(()=>{
+    simN++;const ph=simN%160,deg=ph>70&&ph<115,n=()=>Math.random()-.5;
+    const score=clamp((deg?.82:.2)+n()*.12,0,1),thr=deg&&score>=.68;
+    ingest({state:thr?'THROTTLED':'NOMINAL',dT_us:(deg?3:0)+n()*.3,rms:(deg?.2:.05)+n()*.01,anomaly:score,limit_A:thr?24:80},'simulation');
+  },200);
+}
+function stopSim(){if(simTimer){clearInterval(simTimer);simTimer=null;}$('btnSim').textContent='Start simulation';if(!port)setMode('idle');}
+$('btnSim').onclick=()=>simTimer?stopSim():startSim();
+
+// ---------- comparison ----------
+function startRec(slot){
+  if(!S.lastAt||performance.now()-S.lastAt>3000){alert('No live frames arriving. Connect the hardware first.');return;}
+  const d=Number($('recDur').value)*1000;S.rec={slot,dt:[],rms:[],score:[],end:performance.now()+d};log(`Recording Cell ${slot} for ${d/1000}s`,'#8fe0b0');
+}
+const sm=a=>a.length>1?{mean:mean(a),sd:std(a),n:a.length}:{mean:NaN,sd:NaN,n:a.length};
+function finishRec(){const r=S.rec;S.rec=null;const s={dt:sm(r.dt),rms:sm(r.rms),score:sm(r.score)};if(r.slot==='A')S.A=s;else S.B=s;
+  $('recStat').textContent=`Cell ${r.slot} saved (${s.dt.n} frames)`;log(`Cell ${r.slot} recorded: ${s.dt.n} frames`,'#8fe0b0');renderCmp();}
+function renderCmp(){
+  const rows=[['ToF shift mean (µs)','dt',3],['ToF shift σ (µs)','dtsd',3],['RMS mean','rms',4],['RMS σ','rmssd',4],['Anomaly score mean','score',3]];
+  const g=(c,k)=>!c?NaN:k==='dt'?c.dt.mean:k==='dtsd'?c.dt.sd:k==='rms'?c.rms.mean:k==='rmssd'?c.rms.sd:c.score.mean;
+  let h='';rows.forEach(([n,k,d])=>{const a=g(S.A,k),b=g(S.B,k),dl=(Number.isFinite(a)&&Number.isFinite(b)&&a!==0)?((b-a)/Math.abs(a))*100:NaN;
+    h+=`<tr><td>${n}</td><td>${fmt(a,d)}</td><td>${fmt(b,d)}</td><td style="color:${Math.abs(dl)>25?COLORS.red:'#7a766d'}">${Number.isFinite(dl)?(dl>=0?'+':'')+dl.toFixed(1)+' %':'—'}</td></tr>`;});
+  $('cmpBody').innerHTML=h;
+  const v=$('verdict');
+  if(S.A&&S.B){
+    const sdT=Math.max(S.A.dt.sd,.05*Math.abs(S.A.dt.mean),.05),sR=Math.max(S.A.rms.sd,.05*Math.abs(S.A.rms.mean),1e-4);
+    const zD=Math.abs(S.B.dt.mean-S.A.dt.mean)/sdT,zR=Math.abs(S.B.rms.mean-S.A.rms.mean)/sR,z=Math.max(zD,zR);
+    const [txt,col]=z>6?['Large deviation from reference: consistent with a degraded cell',COLORS.red]:z>3?['Moderate deviation: degradation signature present',COLORS.amber]:['Cell B is statistically close to the reference',COLORS.green];
+    v.style.color=col;v.textContent=`ToF shift ${zD.toFixed(1)}σ · RMS shift ${zR.toFixed(1)}σ → ${txt}`;
+  }else{v.style.color='#7a766d';v.textContent=S.A?'Now swap in the cell under test and record Cell B.':'Record Cell A first.';}
+  if(S.A||S.B){
+    const tr=(n,c,col)=>({x:['ToF shift (µs)','RMS ×100'],y:c?[c.dt.mean,c.rms.mean*100]:[0,0],error_y:{type:'data',array:c?[c.dt.sd,c.rms.sd*100]:[0,0],color:'#999'},type:'bar',name:n,marker:{color:col}});
+    Plotly.react('pCmp',[tr('Cell A (ref)',S.A,COLORS.blue),tr('Cell B (test)',S.B,COLORS.red)],lay({barmode:'group',showlegend:true,legend:{orientation:'h',y:1.18},xaxis:{gridcolor:COLORS.grid}}),CFG);
+  }
+}
+$('btnA').onclick=()=>startRec('A');$('btnB').onclick=()=>startRec('B');
+$('btnClr').onclick=()=>{S.A=S.B=null;S.rec=null;S.t=[];S.dt=[];S.rms=[];S.score=[];S.lim=[];S.thr=[];
+  $('cmpBody').innerHTML='<tr><td colspan="4" style="color:#999;text-align:left">No recordings yet</td></tr>';$('verdict').textContent='';$('recStat').textContent='Idle';Plotly.purge('pCmp');schedule();log('Reset');};
+
+$('btnCsv').onclick=()=>{
+  if(!S.rows.length){alert('No data yet.');return;}
+  const k=Object.keys(S.rows[0]);const csv=[k.join(',')].concat(S.rows.map(r=>k.map(c=>r[c]).join(','))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download=`openeais_session_${new Date().toISOString().replace(/[:.]/g,'-')}.csv`;a.click();log(`Exported ${S.rows.length} rows`);
+};
+
+// ---------- charts ----------
+const CFG={displaylogo:false,displayModeBar:false,responsive:true};
+const lay=(x={})=>Object.assign({paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:'JetBrains Mono',size:10.5,color:'#7a766d'},margin:{l:52,r:14,t:10,b:40},showlegend:false,
+  xaxis:{title:'seconds',gridcolor:COLORS.grid,zeroline:false},yaxis:{gridcolor:COLORS.grid,zeroline:false},uirevision:'k'},x);
+function bands(){
+  const out=[];let st=null;
+  for(let i=0;i<S.t.length;i++){
+    if(S.thr[i]&&st===null)st=S.t[i];
+    if((!S.thr[i]||i===S.t.length-1)&&st!==null){out.push({type:'rect',xref:'x',yref:'paper',x0:st,x1:S.t[i],y0:0,y1:1,fillcolor:'rgba(217,96,74,.18)',line:{width:0},layer:'below'});st=null;}
+  }
+  return out;
+}
+let pend=false;const schedule=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;draw();});};
+const ln=(y,c,x={})=>Object.assign({x:S.t,y,type:'scatter',mode:'lines',line:{color:c,width:2}},x);
+function draw(){
+  if(typeof Plotly==='undefined')return;
+  const b=bands(),ref=(v)=>Number.isFinite(v)?[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:v,y1:v,line:{color:COLORS.blue,dash:'dot',width:1}}]:[];
+  Plotly.react('pTof',[ln(S.dt,COLORS.blue)],lay({yaxis:{title:'µs',gridcolor:COLORS.grid},shapes:b.concat(S.A?ref(S.A.dt.mean):[])}),CFG);
+  Plotly.react('pRms',[ln(S.rms,COLORS.green)],lay({yaxis:{title:'RMS',gridcolor:COLORS.grid},shapes:b.concat(S.A?ref(S.A.rms.mean):[])}),CFG);
+  Plotly.react('pScore',[ln(S.score,COLORS.amber)],lay({yaxis:{title:'score',range:[0,1.05],gridcolor:COLORS.grid},
+    shapes:b.concat([{type:'line',xref:'paper',x0:0,x1:1,y0:.68,y1:.68,line:{color:COLORS.red,dash:'dash',width:1}},{type:'line',xref:'paper',x0:0,x1:1,y0:.45,y1:.45,line:{color:COLORS.green,dash:'dash',width:1}}]),
+    annotations:[{xref:'paper',x:1,xanchor:'right',y:.68,yanchor:'bottom',text:'throttle 0.68',showarrow:false,font:{size:9,color:COLORS.red}},{xref:'paper',x:1,xanchor:'right',y:.45,yanchor:'top',text:'recover 0.45',showarrow:false,font:{size:9,color:COLORS.green}}]}),CFG);
+  Plotly.react('pLim',[ln(S.lim,COLORS.red,{line:{color:COLORS.red,width:2,shape:'hv'},fill:'tozeroy',fillcolor:'rgba(217,96,74,.08)'})],lay({yaxis:{title:'A',range:[0,90],gridcolor:COLORS.grid},shapes:b}),CFG);
+}
+
+// ---------- link ticker ----------
+setInterval(()=>{
+  let r=0;if(S.stamps.length>1)r=(S.stamps.length-1)/((S.stamps[S.stamps.length-1]-S.stamps[0])/1000);
+  const age=S.lastAt?(performance.now()-S.lastAt)/1000:null;if(age!==null&&age>3)r=0;
+  $('tRate').textContent=`${S.frames} / ${r.toFixed(1)}/s`;
+  if(port)$('linkTxt').textContent=(age!==null&&age>3)?'Port open · no data':'Link live · 115200 baud';
+},500);
+
+draw();
+if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{log('USB device unplugged','#ff9a86');disconnect();});
+else log('Web Serial not supported here: use Chrome or Edge on desktop','#ff9a86');
+log('Ready. Click Connect hardware and choose the ESP32 COM port.');
 })();
-</script></body></html>
+</script>
+</body>
+</html>
