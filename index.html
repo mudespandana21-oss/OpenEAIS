@@ -113,10 +113,13 @@ const v=$('cv');if(A&&B){const bad=B.sc-A.sc>.15||Math.abs(B.dT-A.dT)>2||B.rms>A
 async function conn(){if(!('serial' in navigator)){evt('Web Serial needs Chrome or Edge over https or localhost','bd');return}
 try{hw.port=await navigator.serial.requestPort();await hw.port.open({baudRate:115200})}catch(e){hw.port=null;evt('Port not opened: '+(e.message||e),'wn');return}
 stopSim();R();$('ev').innerHTML='';cmp();hw.stop=false;hw.t=Date.now();hw.warned=0;setSrc('hw');$('lnk').className='pill live';$('lnk').textContent='USB link up';evt('Serial opened at 115200 baud','ok');
-const dec=new TextDecoderStream();hw.closed=hw.port.readable.pipeTo(dec.writable).catch(()=>{});hw.reader=dec.readable.getReader();let b='';
-try{for(;;){const{value,done}=await hw.reader.read();if(done)break;b+=value;const ls=b.split('\n');b=ls.pop();
+const p=hw.port,dec=new TextDecoder();let b='';
+while(!hw.stop&&p.readable){hw.reader=p.readable.getReader();
+try{for(;;){const{value,done}=await hw.reader.read();if(done)break;b+=dec.decode(value,{stream:true});const ls=b.split('\n');b=ls.pop();
 for(const l of ls){const t=l.trim();if(t[0]!=='{')continue;try{ingest(JSON.parse(t))}catch(_){S.bad++}}if(b.length>1e5)b=''}}
-catch(e){if(!hw.stop)evt('Read error: '+(e.message||e),'bd')}finally{await disc()}}
+catch(e){if(!hw.stop){evt('Serial glitch, recovering: '+(e.name||e.message),'wn');await new Promise(r=>setTimeout(r,150))}}
+finally{try{hw.reader&&hw.reader.releaseLock()}catch(_){}}}
+await disc()}
 async function disc(){const p=hw.port;if(!p)return;const r=hw.reader,cl=hw.closed;hw.stop=true;hw.port=hw.reader=hw.closed=null;setSrc(sim?'sim':'none');$('lnk').className='pill';$('lnk').textContent='Link idle';
 try{await r.cancel()}catch(_){}try{r.releaseLock()}catch(_){}try{await cl}catch(_){}try{await p.close()}catch(_){}
 evt('Serial closed')}
@@ -129,6 +132,7 @@ $('bZ').onclick=()=>{R();$('ev').innerHTML='';cmp();['kS','kD','kR','kL','kT'].f
 $('bX').onclick=()=>{if(!S.hist.length){evt('No data to export yet. Connect hardware or press Simulate first.','wn');return}const t='iso_time,dT_us,rms,anomaly_score,limit_A,throttled\n'+S.hist.map(h=>[new Date(h.t).toISOString(),h.dT,h.rms,h.sc,h.lim,h.thr?1:0].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='openeais_session.csv';a.click()};
 setInterval(()=>{if(src==='hw'&&!S.last&&!hw.warned&&Date.now()-hw.t>5000){hw.warned=1;evt('Connected but no frames after 5 s. Check the port choice, STM32 power, the PC10 to GPIO16 wire and the common GND.','wn')}if(src==='none'||!S.last)return;const age=Date.now()-S.last,l=$('lnk');if(src==='hw'){if(age>2500){l.className='pill bad';l.textContent='Signal lost: no frames'}else{l.className='pill live';l.textContent='Receiving frames'}}},500);
 addEventListener('resize',draw);cmp();
+if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{evt('USB device unplugged or reset','bd');disc()});
 if(!('serial' in navigator))$('sub').textContent='This browser has no Web Serial, so Connect hardware cannot work. Open the page in Chrome or Edge (not Safari, Firefox or Brave).';
 })();
 </script></body></html>
