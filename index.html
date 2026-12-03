@@ -274,7 +274,7 @@ function bands(){
   }
   return out;
 }
-let pend=false;const schedule=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;draw();});};
+let pend=false;const schedule=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;try{draw();}catch(e){if(!draw.err){draw.err=1;log('Chart error: '+e.message,'#ff9a86');}}});};
 const ln=(y,c,x={})=>Object.assign({x:S.t,y,type:'scatter',mode:'lines',line:{color:c,width:2}},x);
 function draw(){
   if(typeof Plotly==='undefined')return;
@@ -295,7 +295,9 @@ setInterval(()=>{
   if(port)$('linkTxt').textContent=(age!==null&&age>3)?'Port open · no data':'Link live · 115200 baud';
 },500);
 
-draw();
+window.addEventListener('error',e=>{const b=$('banner');b.style.display='block';b.style.background='#7a1f12';b.textContent='Script error: '+e.message;});
+if(typeof Plotly==='undefined'){log('Plotly failed to load (no internet?). Tiles still update, charts need the CDN.','#ff9a86');}
+try{draw();}catch(e){log('Chart error: '+e.message,'#ff9a86');}
 if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{log('USB device unplugged','#ff9a86');disconnect();});
 else log('Web Serial not supported here: use Chrome or Edge on desktop','#ff9a86');
 log('Ready. Click Connect hardware and choose the ESP32 COM port.');
