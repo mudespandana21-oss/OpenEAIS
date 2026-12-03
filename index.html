@@ -45,6 +45,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 <small class="na">Cell condition (STM32 TinyML)</small>
 <div id="verd" class="verd na">No signal</div>
 <div id="sub" class="d">Plug in the ESP32, click Connect hardware, and choose its COM port.</div>
+<div id="raw" class="d" style="font:12px ui-monospace,Consolas,monospace;word-break:break-all"></div>
 <div class="bar"><i class="z1"></i><i class="z2"></i><i class="z3"></i><span id="mk" class="mk"></span></div>
 <div class="sc"><span>0 baseline</span><span>0.45 recover</span><span>0.68 throttle</span><span>1.0</span></div></div>
 <div class="kp">
@@ -112,14 +113,14 @@ $('cmp').innerHTML=r('Mean shift (µs)','dT',2)+r('Mean RMS','rms',3)+r('Mean sc
 const v=$('cv');if(A&&B){const bad=B.sc-A.sc>.15||Math.abs(B.dT-A.dT)>2||B.rms>A.rms*1.5;v.className='d '+(bad?'bd':'ok');v.textContent=bad?'Test cell deviates from the healthy reference: degradation indicators present.':'Test cell is close to the healthy reference.'}else v.textContent='Capture both cells to compare. Deviation rule: score +0.15, shift 2 µs, or RMS x1.5.'}
 async function conn(){if(!('serial' in navigator)){evt('Web Serial needs Chrome or Edge over https or localhost','bd');return}
 try{hw.port=await navigator.serial.requestPort();await hw.port.open({baudRate:115200})}catch(e){hw.port=null;evt('Port not opened: '+(e.message||e),'wn');return}
-stopSim();R();$('ev').innerHTML='';cmp();hw.stop=false;hw.t=Date.now();hw.warned=0;setSrc('hw');$('lnk').className='pill live';$('lnk').textContent='USB link up';evt('Serial opened at 115200 baud','ok');
+stopSim();R();$('ev').innerHTML='';cmp();hw.stop=false;hw.t=Date.now();hw.warned=0;hw.bytes=0;hw.tail='';setSrc('hw');$('lnk').className='pill live';$('lnk').textContent='USB link up';evt('Serial opened at 115200 baud','ok');
 const p=hw.port,dec=new TextDecoder();let b='';
 while(!hw.stop&&p.readable){hw.reader=p.readable.getReader();
-try{for(;;){const{value,done}=await hw.reader.read();if(done)break;b+=dec.decode(value,{stream:true});const ls=b.split('\n');b=ls.pop();
+try{for(;;){const{value,done}=await hw.reader.read();if(done)break;const x=dec.decode(value,{stream:true});b+=x;hw.bytes+=value.length;hw.tail=(hw.tail+x).slice(-140);const ls=b.split('\n');b=ls.pop();
 for(const l of ls){const t=l.trim();if(t[0]!=='{')continue;try{ingest(JSON.parse(t))}catch(_){S.bad++}}if(b.length>1e5)b=''}}
 catch(e){if(!hw.stop){evt('Serial glitch, recovering: '+(e.name||e.message),'wn');await new Promise(r=>setTimeout(r,150))}}
 finally{try{hw.reader&&hw.reader.releaseLock()}catch(_){}}}
-await disc()}
+if(!hw.stop)evt('Connection closed by the device ('+(p.readable?'stream ended':'port gone')+') after '+hw.bytes+' bytes','bd');await disc()}
 async function disc(){const p=hw.port;if(!p)return;const r=hw.reader,cl=hw.closed;hw.stop=true;hw.port=hw.reader=hw.closed=null;setSrc(sim?'sim':'none');$('lnk').className='pill';$('lnk').textContent='Link idle';
 try{await r.cancel()}catch(_){}try{r.releaseLock()}catch(_){}try{await cl}catch(_){}try{await p.close()}catch(_){}
 evt('Serial closed')}
@@ -130,7 +131,7 @@ function stopSim(){if(sim){clearInterval(sim);sim=null}if(!hw.port)setSrc('none'
 $('bC').onclick=()=>hw.port?disc():conn();$('bD').onclick=()=>sim?stopSim():startSim();$('bA').onclick=()=>cap('A');$('bB').onclick=()=>cap('B');
 $('bZ').onclick=()=>{R();$('ev').innerHTML='';cmp();['kS','kD','kR','kL','kT'].forEach(i=>$(i).textContent='-');$('verd').className='verd na';$('verd').textContent='No signal';$('mk').style.left='0';draw()};
 $('bX').onclick=()=>{if(!S.hist.length){evt('No data to export yet. Connect hardware or press Simulate first.','wn');return}const t='iso_time,dT_us,rms,anomaly_score,limit_A,throttled\n'+S.hist.map(h=>[new Date(h.t).toISOString(),h.dT,h.rms,h.sc,h.lim,h.thr?1:0].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='openeais_session.csv';a.click()};
-setInterval(()=>{if(src==='hw'&&!S.last&&!hw.warned&&Date.now()-hw.t>5000){hw.warned=1;evt('Connected but no frames after 5 s. Check the port choice, STM32 power, the PC10 to GPIO16 wire and the common GND.','wn')}if(src==='none'||!S.last)return;const age=Date.now()-S.last,l=$('lnk');if(src==='hw'){if(age>2500){l.className='pill bad';l.textContent='Signal lost: no frames'}else{l.className='pill live';l.textContent='Receiving frames'}}},500);
+setInterval(()=>{$('raw').textContent=src==='hw'?'Bytes received: '+hw.bytes+'   Last data: '+JSON.stringify(hw.tail||''):'';if(src==='hw'&&!S.last&&!hw.warned&&Date.now()-hw.t>5000){hw.warned=1;evt('Connected but no frames after 5 s. Check the port choice, STM32 power, the PC10 to GPIO16 wire and the common GND.','wn')}if(src==='none'||!S.last)return;const age=Date.now()-S.last,l=$('lnk');if(src==='hw'){if(age>2500){l.className='pill bad';l.textContent='Signal lost: no frames'}else{l.className='pill live';l.textContent='Receiving frames'}}},500);
 addEventListener('resize',draw);cmp();
 if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{evt('USB device unplugged or reset','bd');disc()});
 if(!('serial' in navigator))$('sub').textContent='This browser has no Web Serial, so Connect hardware cannot work. Open the page in Chrome or Edge (not Safari, Firefox or Brave).';
