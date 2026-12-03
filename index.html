@@ -4,7 +4,6 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>OpenEAIS Live Cell Health Monitor</title>
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
 <style>
   :root{--bg:#f6f4ef;--card:#fff;--ink:#1c1b19;--mute:#7a766d;--line:#e6e2d9;--green:#4f9d73;--amber:#e3a43c;--red:#d9604a;--blue:#2f6fa8;--hdr:#232220}
@@ -213,8 +212,9 @@ $('btnConnect').onclick=()=>port?disconnect():connect();
 
 // ---------- labelled simulation ----------
 let simN=0;
-function startSim(){
-  if(port)return;stopSim();simN=0;setMode('sim');$('linkTxt').textContent='Link idle';$('btnSim').textContent='Stop simulation';
+async function startSim(){
+  if(port){log('Hardware link closed to start simulation','#f1c36b');await disconnect();}
+  stopSim();simN=0;setMode('sim');$('linkTxt').textContent='Link idle';$('btnSim').textContent='Stop simulation';
   log('Simulation started (synthetic frames, not hardware)','#f1c36b');
   simTimer=setInterval(()=>{
     simN++;const ph=simN%160,deg=ph>70&&ph<115,n=()=>Math.random()-.5;
@@ -246,14 +246,11 @@ function renderCmp(){
     const [txt,col]=z>6?['Large deviation from reference: consistent with a degraded cell',COLORS.red]:z>3?['Moderate deviation: degradation signature present',COLORS.amber]:['Cell B is statistically close to the reference',COLORS.green];
     v.style.color=col;v.textContent=`ToF shift ${zD.toFixed(1)}σ · RMS shift ${zR.toFixed(1)}σ → ${txt}`;
   }else{v.style.color='#7a766d';v.textContent=S.A?'Now swap in the cell under test and record Cell B.':'Record Cell A first.';}
-  if(S.A||S.B){
-    const tr=(n,c,col)=>({x:['ToF shift (µs)','RMS ×100'],y:c?[c.dt.mean,c.rms.mean*100]:[0,0],error_y:{type:'data',array:c?[c.dt.sd,c.rms.sd*100]:[0,0],color:'#999'},type:'bar',name:n,marker:{color:col}});
-    Plotly.react('pCmp',[tr('Cell A (ref)',S.A,COLORS.blue),tr('Cell B (test)',S.B,COLORS.red)],lay({barmode:'group',showlegend:true,legend:{orientation:'h',y:1.18},xaxis:{gridcolor:COLORS.grid}}),CFG);
-  }
+  barChart($('pCmp'));
 }
 $('btnA').onclick=()=>startRec('A');$('btnB').onclick=()=>startRec('B');
 $('btnClr').onclick=()=>{S.A=S.B=null;S.rec=null;S.t=[];S.dt=[];S.rms=[];S.score=[];S.lim=[];S.thr=[];
-  $('cmpBody').innerHTML='<tr><td colspan="4" style="color:#999;text-align:left">No recordings yet</td></tr>';$('verdict').textContent='';$('recStat').textContent='Idle';Plotly.purge('pCmp');schedule();log('Reset');};
+  $('cmpBody').innerHTML='<tr><td colspan="4" style="color:#999;text-align:left">No recordings yet</td></tr>';$('verdict').textContent='';$('recStat').textContent='Idle';schedule();log('Reset');};
 
 $('btnCsv').onclick=()=>{
   if(!S.rows.length){alert('No data yet.');return;}
@@ -262,29 +259,89 @@ $('btnCsv').onclick=()=>{
   a.download=`openeais_session_${new Date().toISOString().replace(/[:.]/g,'-')}.csv`;a.click();log(`Exported ${S.rows.length} rows`);
 };
 
-// ---------- charts ----------
-const CFG={displaylogo:false,displayModeBar:false,responsive:true};
-const lay=(x={})=>Object.assign({paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{family:'JetBrains Mono',size:10.5,color:'#7a766d'},margin:{l:52,r:14,t:10,b:40},showlegend:false,
-  xaxis:{title:'seconds',gridcolor:COLORS.grid,zeroline:false},yaxis:{gridcolor:COLORS.grid,zeroline:false},uirevision:'k'},x);
+// ---------- charts (dependency-free inline SVG: works offline, no CDN) ----------
+function toast(msg){
+  let t=$('toast'); if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#232220;color:#fff;font:600 13px Inter,sans-serif;padding:10px 18px;border-radius:10px;z-index:99;box-shadow:0 6px 24px rgba(0,0,0,.25)';document.body.appendChild(t);}
+  t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4500);
+}
+function niceTicks(lo,hi,n){
+  if(!(hi>lo))hi=lo+1;const raw=(hi-lo)/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/mag,step=(f<1.5?1:f<3?2:f<7?5:10)*mag,out=[];
+  for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)out.push(+v.toFixed(10));return{ticks:out,step};
+}
+const fnum=(v,step)=>v.toFixed(step>=1?0:Math.min(4,Math.ceil(-Math.log10(step))));
+function lineChart(el,o){
+  const w=Math.max(260,el.clientWidth||600),h=300,m={l:54,r:16,t:10,b:36},pw=w-m.l-m.r,ph=h-m.t-m.b,xs=o.x;
+  const vals=[];o.series.forEach(s=>s.y.forEach(v=>{if(Number.isFinite(v))vals.push(v);}));
+  let x0=xs.length?xs[0]:0,x1=xs.length?xs[xs.length-1]:1;if(x1<=x0)x1=x0+1;
+  let y0,y1;
+  if(o.yMin!==undefined){y0=o.yMin;y1=o.yMax;}
+  else if(vals.length){y0=Math.min(...vals);y1=Math.max(...vals);(o.include||[]).forEach(v=>{if(Number.isFinite(v)){y0=Math.min(y0,v);y1=Math.max(y1,v);}});if(y1-y0<1e-9){y0-=.5;y1+=.5;}const p=(y1-y0)*.12;y0-=p;y1+=p;}
+  else{y0=0;y1=1;}
+  const X=v=>m.l+(v-x0)/(x1-x0)*pw,Y=v=>m.t+(1-(v-y0)/(y1-y0))*ph;
+  const yt=niceTicks(y0,y1,5),xt=niceTicks(x0,x1,6);
+  let s=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace" font-size="10.5" fill="#7a766d">`;
+  yt.ticks.forEach(v=>{const y=Y(v);s+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${y}" y2="${y}" stroke="#ece8de"/><text x="${m.l-7}" y="${y+3.5}" text-anchor="end">${fnum(v,yt.step)}</text>`;});
+  xt.ticks.forEach(v=>{const x=X(v);s+=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t+ph}" stroke="#f3f0e8"/><text x="${x}" y="${h-18}" text-anchor="middle">${fnum(v,xt.step)}</text>`;});
+  s+=`<clipPath id="c-${o.id}"><rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}"/></clipPath><g clip-path="url(#c-${o.id})">`;
+  (o.bands||[]).forEach(b=>{s+=`<rect x="${X(b.x0)}" y="${m.t}" width="${Math.max(3,X(b.x1)-X(b.x0))}" height="${ph}" fill="rgba(217,96,74,.18)"/>`;});
+  (o.hlines||[]).forEach(l=>{s+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${Y(l.y)}" y2="${Y(l.y)}" stroke="${l.color}" stroke-width="1.2" stroke-dasharray="${l.dash||'5 4'}"/>`;});
+  o.series.forEach(sr=>{
+    let d='',pen=false,lastX=null,lastY=null,firstX=null;
+    for(let i=0;i<xs.length;i++){
+      const v=sr.y[i];if(!Number.isFinite(v)){pen=false;continue;}
+      const px=X(xs[i]),py=Y(v);
+      if(!pen)d+=`M${px.toFixed(1)} ${py.toFixed(1)}`;else d+=sr.step?`L${px.toFixed(1)} ${lastY.toFixed(1)}L${px.toFixed(1)} ${py.toFixed(1)}`:`L${px.toFixed(1)} ${py.toFixed(1)}`;
+      if(firstX===null)firstX=px;pen=true;lastX=px;lastY=py;
+    }
+    if(d){
+      if(sr.fill)s+=`<path d="${d}L${lastX.toFixed(1)} ${Y(Math.max(y0,0))}L${firstX.toFixed(1)} ${Y(Math.max(y0,0))}Z" fill="${sr.color}" fill-opacity=".1" stroke="none"/>`;
+      s+=`<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round"/><circle cx="${lastX}" cy="${lastY}" r="3.5" fill="${sr.color}"/>`;
+    }
+  });
+  s+='</g>';
+  (o.hlines||[]).forEach(l=>{if(l.label)s+=`<text x="${m.l+pw-4}" y="${Y(l.y)-4}" text-anchor="end" font-size="9.5" fill="${l.color}">${l.label}</text>`;});
+  s+=`<text x="${m.l+pw/2}" y="${h-3}" text-anchor="middle">seconds</text><text transform="translate(12 ${m.t+ph/2}) rotate(-90)" text-anchor="middle">${o.yLabel||''}</text>`;
+  if(!xs.length)s+=`<text x="${m.l+pw/2}" y="${m.t+ph/2}" text-anchor="middle" font-size="12">Awaiting data. Click Start simulation or Connect hardware.</text>`;
+  el.innerHTML=s+'</svg>';
+}
+function barChart(el){
+  const w=Math.max(260,el.clientWidth||500),h=250,m={l:46,r:12,t:30,b:30},pw=w-m.l-m.r,ph=h-m.t-m.b;
+  const cats=['ToF shift (µs)','RMS ×100'];
+  const ser=[['Cell A (ref)',S.A,COLORS.blue],['Cell B (test)',S.B,COLORS.red]];
+  const val=(c,i)=>c?(i===0?{v:c.dt.mean,e:c.dt.sd}:{v:c.rms.mean*100,e:c.rms.sd*100}):{v:0,e:0};
+  let top=0;ser.forEach(([,c])=>{[0,1].forEach(i=>{const q=val(c,i);if(Number.isFinite(q.v))top=Math.max(top,Math.abs(q.v)+(Number.isFinite(q.e)?q.e:0));});});
+  if(!(top>0))top=1;top*=1.15;const Y=v=>m.t+(1-v/top)*ph,t=niceTicks(0,top,4);
+  let s=`<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" font-family="JetBrains Mono,monospace" font-size="10.5" fill="#7a766d">`;
+  t.ticks.forEach(v=>{s+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ece8de"/><text x="${m.l-6}" y="${Y(v)+3.5}" text-anchor="end">${fnum(v,t.step)}</text>`;});
+  const gw=pw/cats.length,bw=Math.min(54,gw/3);
+  cats.forEach((cn,ci)=>{
+    ser.forEach(([,c,col],si)=>{
+      const q=val(c,ci),x=m.l+gw*ci+gw/2+(si-.5)*(bw+6)-bw/2;if(!c||!Number.isFinite(q.v))return;
+      s+=`<rect x="${x}" y="${Y(q.v)}" width="${bw}" height="${Math.max(1,Y(0)-Y(q.v))}" fill="${col}" rx="3"/>`;
+      if(Number.isFinite(q.e))s+=`<line x1="${x+bw/2}" x2="${x+bw/2}" y1="${Y(q.v+q.e)}" y2="${Y(Math.max(0,q.v-q.e))}" stroke="#555"/>`;
+    });
+    s+=`<text x="${m.l+gw*ci+gw/2}" y="${h-10}" text-anchor="middle">${cn}</text>`;
+  });
+  s+=`<rect x="${m.l}" y="8" width="10" height="10" fill="${COLORS.blue}"/><text x="${m.l+15}" y="17">Cell A (ref)</text><rect x="${m.l+100}" y="8" width="10" height="10" fill="${COLORS.red}"/><text x="${m.l+115}" y="17">Cell B (test)</text>`;
+  if(!S.A&&!S.B)s+=`<text x="${m.l+pw/2}" y="${m.t+ph/2}" text-anchor="middle" font-size="12">No recordings yet</text>`;
+  el.innerHTML=s+'</svg>';
+}
 function bands(){
   const out=[];let st=null;
   for(let i=0;i<S.t.length;i++){
     if(S.thr[i]&&st===null)st=S.t[i];
-    if((!S.thr[i]||i===S.t.length-1)&&st!==null){out.push({type:'rect',xref:'x',yref:'paper',x0:st,x1:S.t[i],y0:0,y1:1,fillcolor:'rgba(217,96,74,.18)',line:{width:0},layer:'below'});st=null;}
+    if(st!==null&&(!S.thr[i]||i===S.t.length-1)){out.push({x0:st,x1:S.t[i]});st=null;}
   }
   return out;
 }
-let pend=false;const schedule=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;try{draw();}catch(e){if(!draw.err){draw.err=1;log('Chart error: '+e.message,'#ff9a86');}}});};
-const ln=(y,c,x={})=>Object.assign({x:S.t,y,type:'scatter',mode:'lines',line:{color:c,width:2}},x);
+let pend=false;const schedule=()=>{if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;draw();});};
 function draw(){
-  if(typeof Plotly==='undefined')return;
-  const b=bands(),ref=(v)=>Number.isFinite(v)?[{type:'line',xref:'paper',x0:0,x1:1,yref:'y',y0:v,y1:v,line:{color:COLORS.blue,dash:'dot',width:1}}]:[];
-  Plotly.react('pTof',[ln(S.dt,COLORS.blue)],lay({yaxis:{title:'µs',gridcolor:COLORS.grid},shapes:b.concat(S.A?ref(S.A.dt.mean):[])}),CFG);
-  Plotly.react('pRms',[ln(S.rms,COLORS.green)],lay({yaxis:{title:'RMS',gridcolor:COLORS.grid},shapes:b.concat(S.A?ref(S.A.rms.mean):[])}),CFG);
-  Plotly.react('pScore',[ln(S.score,COLORS.amber)],lay({yaxis:{title:'score',range:[0,1.05],gridcolor:COLORS.grid},
-    shapes:b.concat([{type:'line',xref:'paper',x0:0,x1:1,y0:.68,y1:.68,line:{color:COLORS.red,dash:'dash',width:1}},{type:'line',xref:'paper',x0:0,x1:1,y0:.45,y1:.45,line:{color:COLORS.green,dash:'dash',width:1}}]),
-    annotations:[{xref:'paper',x:1,xanchor:'right',y:.68,yanchor:'bottom',text:'throttle 0.68',showarrow:false,font:{size:9,color:COLORS.red}},{xref:'paper',x:1,xanchor:'right',y:.45,yanchor:'top',text:'recover 0.45',showarrow:false,font:{size:9,color:COLORS.green}}]}),CFG);
-  Plotly.react('pLim',[ln(S.lim,COLORS.red,{line:{color:COLORS.red,width:2,shape:'hv'},fill:'tozeroy',fillcolor:'rgba(217,96,74,.08)'})],lay({yaxis:{title:'A',range:[0,90],gridcolor:COLORS.grid},shapes:b}),CFG);
+  const b=bands(),A=S.A&&Number.isFinite(S.A.dt.mean)?S.A:null;
+  lineChart($('pTof'),{id:'tof',x:S.t,series:[{y:S.dt,color:COLORS.blue}],yLabel:'µs',bands:b,include:A?[A.dt.mean]:[],hlines:A?[{y:A.dt.mean,color:COLORS.blue,dash:'2 3',label:'Cell A mean'}]:[]});
+  lineChart($('pRms'),{id:'rms',x:S.t,series:[{y:S.rms,color:COLORS.green}],yLabel:'RMS',bands:b,include:A?[A.rms.mean]:[],hlines:A?[{y:A.rms.mean,color:COLORS.blue,dash:'2 3',label:'Cell A mean'}]:[]});
+  lineChart($('pScore'),{id:'score',x:S.t,series:[{y:S.score,color:COLORS.amber}],yLabel:'score',yMin:0,yMax:1.05,bands:b,hlines:[{y:.68,color:COLORS.red,label:'throttle 0.68'},{y:.45,color:COLORS.green,label:'recover 0.45'}]});
+  lineChart($('pLim'),{id:'lim',x:S.t,series:[{y:S.lim,color:COLORS.blue,step:true,fill:true}],yLabel:'A',yMin:0,yMax:90,bands:b});
+  barChart($('pCmp'));
 }
 
 // ---------- link ticker ----------
@@ -295,9 +352,9 @@ setInterval(()=>{
   if(port)$('linkTxt').textContent=(age!==null&&age>3)?'Port open · no data':'Link live · 115200 baud';
 },500);
 
-window.addEventListener('error',e=>{const b=$('banner');b.style.display='block';b.style.background='#7a1f12';b.textContent='Script error: '+e.message;});
-if(typeof Plotly==='undefined'){log('Plotly failed to load (no internet?). Tiles still update, charts need the CDN.','#ff9a86');}
-try{draw();}catch(e){log('Chart error: '+e.message,'#ff9a86');}
+window.addEventListener('error',e=>{log('JS error: '+e.message,'#ff9a86');toast('Error: '+e.message);});
+window.addEventListener('resize',schedule);
+draw();
 if('serial' in navigator)navigator.serial.addEventListener('disconnect',()=>{log('USB device unplugged','#ff9a86');disconnect();});
 else log('Web Serial not supported here: use Chrome or Edge on desktop','#ff9a86');
 log('Ready. Click Connect hardware and choose the ESP32 COM port.');
